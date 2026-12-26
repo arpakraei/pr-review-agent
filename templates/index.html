@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PR Review Agent</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-in { animation: fadeIn 0.3s ease-out; }
+        
+        @keyframes progress {
+            0% { background-position: 0 0; }
+            100% { background-position: 40px 0; }
+        }
+        .progress-bar {
+            background: linear-gradient(
+                45deg,
+                #3b82f6 25%,
+                #60a5fa 25%,
+                #60a5fa 50%,
+                #3b82f6 50%,
+                #3b82f6 75%,
+                #60a5fa 75%,
+                #60a5fa
+            );
+            background-size: 40px 40px;
+            animation: progress 1s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    
+    <!-- Header -->
+    <header class="bg-white border-b border-gray-200">
+        <div class="container mx-auto px-4 py-6">
+            <h1 class="text-2xl font-semibold text-gray-900">PR Review Agent</h1>
+            <p class="text-sm text-gray-600 mt-1">Automated code review for pull requests</p>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-4 py-8 max-w-4xl">
+        
+        <!-- Form Section -->
+        <section id="formSection" class="bg-white rounded-lg border border-gray-200 p-8 fade-in">
+            <form id="reviewForm">
+                <div class="mb-6">
+                    <label for="prUrl" class="block text-sm font-medium text-gray-700 mb-2">
+                        Pull Request URL
+                    </label>
+                    <input 
+                        type="url" 
+                        id="prUrl" 
+                        required
+                        placeholder="https://github.com/username/repository/pull/123"
+                        class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-gray-900"
+                    >
+                    <p class="text-xs text-gray-500 mt-2">Enter the full URL of the GitHub pull request</p>
+                </div>
+
+                <div class="mb-6">
+                    <label for="assignmentUrl" class="block text-sm font-medium text-gray-700 mb-2">
+                        Assignment URL
+                        <span class="text-gray-400 font-normal">(optional)</span>
+                    </label>
+                    <input 
+                        type="url" 
+                        id="assignmentUrl" 
+                        placeholder="https://example.com/assignments/week1"
+                        class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-gray-900"
+                    >
+                    <p class="text-xs text-gray-500 mt-2">Link to the assignment instructions page</p>
+                </div>
+
+                <div class="mb-6">
+                    <label class="flex items-center space-x-3 cursor-pointer">
+                        <input 
+                            type="checkbox" 
+                            id="checkAiUsage"
+                            class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+                        >
+                        <span class="text-sm text-gray-700">Check for AI usage</span>
+                    </label>
+                    <p class="text-xs text-gray-500 mt-2 ml-7">Detect if AI was used to complete the assignment</p>
+                </div>
+
+                <div class="mb-6">
+                    <label class="flex items-center space-x-3 cursor-pointer">
+                        <input 
+                            type="checkbox" 
+                            id="runTests"
+                            class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+                        >
+                        <span class="text-sm text-gray-700">Run automated tests</span>
+                    </label>
+                    <p class="text-xs text-gray-500 mt-2 ml-7">Test the code with various inputs automatically</p>
+                </div>
+
+                <button 
+                    type="submit"
+                    class="w-full bg-blue-600 text-white font-medium py-3 px-6 rounded-lg hover:bg-blue-700 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                >
+                    Review
+                </button>
+            </form>
+        </section>
+
+        <!-- Progress Section -->
+        <section id="progressSection" class="hidden bg-white rounded-lg border border-gray-200 p-8 fade-in">
+            <h2 class="text-xl font-semibold text-gray-900 mb-6">Analyzing Pull Request</h2>
+            
+            <div class="mb-6">
+                <div class="h-2 bg-gray-200 rounded-full overflow-hidden">
+                    <div class="progress-bar h-full rounded-full transition-all duration-300" style="width: 0%" id="progressBar"></div>
+                </div>
+            </div>
+
+            <div class="space-y-3" id="progressLogs">
+                <!-- Progress messages will be added here -->
+            </div>
+        </section>
+
+        <!-- Results Section -->
+        <section id="resultsSection" class="hidden bg-white rounded-lg border border-gray-200 p-8 fade-in">
+            <h2 class="text-xl font-semibold text-gray-900 mb-6">Review Results</h2>
+            
+            <!-- PR Info -->
+            <div class="mb-6 pb-6 border-b border-gray-200">
+                <div class="text-sm text-gray-600">Pull Request</div>
+                <div class="font-medium text-gray-900 mt-1" id="prTitle">Loading...</div>
+                <div class="text-sm text-gray-600 mt-1">by <span id="prAuthor">...</span></div>
+            </div>
+
+            <!-- Assignment Info (shown only if assignment was provided) -->
+            <div class="mb-6 pb-6 border-b border-gray-200 hidden" id="assignmentInfo">
+                <div class="text-sm text-gray-600">Assignment</div>
+                <div class="font-medium text-gray-900 mt-1" id="assignmentTitle">-</div>
+                <a href="#" target="_blank" class="text-sm text-blue-600 hover:underline mt-1 inline-block" id="assignmentLink">View assignment</a>
+            </div>
+
+            <!-- Files Reviewed -->
+            <div class="mb-6 pb-6 border-b border-gray-200">
+                <h3 class="text-sm font-semibold text-gray-900 mb-3">Files Reviewed</h3>
+                <div id="filesReviewed" class="space-y-2"></div>
+            </div>
+
+            <!-- Score and Decision -->
+            <div class="grid grid-cols-2 gap-4 mb-6">
+                <div class="bg-gray-50 rounded-lg p-4">
+                    <div class="text-sm text-gray-600 mb-1">Overall Score</div>
+                    <div class="text-3xl font-bold text-gray-900" id="scoreValue">-</div>
+                </div>
+                <div class="bg-gray-50 rounded-lg p-4">
+                    <div class="text-sm text-gray-600 mb-1">Decision</div>
+                    <div class="text-lg font-semibold mt-1" id="decisionValue">-</div>
+                </div>
+            </div>
+
+            <!-- Summary -->
+            <div class="mb-6">
+                <h3 class="text-sm font-semibold text-gray-900 mb-3">Summary</h3>
+                <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                    <p class="text-gray-800 text-sm leading-relaxed" id="summaryText"></p>
+                </div>
+            </div>
+
+            <!-- Strengths -->
+            <div class="mb-6">
+                <h3 class="text-sm font-semibold text-gray-900 mb-3">Strengths</h3>
+                <ul id="strengthsList" class="space-y-2"></ul>
+            </div>
+
+            <!-- Issues -->
+            <div class="mb-6">
+                <h3 class="text-sm font-semibold text-gray-900 mb-3">Issues</h3>
+                <div id="issuesList" class="space-y-3"></div>
+            </div>
+
+            <!-- Additional Suggestions -->
+            <div class="mb-6" id="additionalSuggestionsSection">
+                <h3 class="text-sm font-semibold text-gray-900 mb-3">Additional Suggestions</h3>
+                <p class="text-xs text-gray-500 mb-3">These are learning tips and do not affect your score</p>
+                <div id="additionalSuggestionsList" class="space-y-3"></div>
+            </div>
+
+            <!-- AI Usage Detection -->
+            <div class="mb-6 hidden" id="aiDetectionSection">
+                <h3 class="text-sm font-semibold text-gray-900 mb-3">AI Usage Detection</h3>
+                
+                <div class="bg-gray-50 rounded-lg p-4 border border-gray-200 mb-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-sm text-gray-600">Likelihood</span>
+                        <span class="text-2xl font-bold text-gray-900" id="aiLikelihood">-</span>
+                    </div>
+                    <div class="text-sm text-gray-600" id="aiConfidence">-</div>
+                </div>
+
+                <!-- Warning for high AI usage -->
+                <div class="hidden bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4" id="aiWarning">
+                    <div class="flex items-start">
+                        <div class="flex-shrink-0">
+                            <svg class="w-5 h-5 text-yellow-600" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
+                            </svg>
+                        </div>
+                        <div class="ml-3">
+                            <h4 class="text-sm font-semibold text-yellow-900">High AI Usage Detected</h4>
+                            <p class="text-sm text-yellow-700 mt-1">This submission shows strong indicators of AI-generated content.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-gray-50 rounded-lg p-4 border border-gray-200 mb-4">
+                    <div class="text-sm font-medium text-gray-900 mb-2">Assessment</div>
+                    <p class="text-sm text-gray-700" id="aiAssessment">-</p>
+                </div>
+
+                <div id="suspiciousFilesSection" class="hidden">
+                    <div class="text-sm font-medium text-gray-900 mb-2">Suspicious Files</div>
+                    <div id="suspiciousFilesList" class="space-y-2"></div>
+                </div>
+
+                <div id="indicatorsSection" class="hidden mt-4">
+                    <div class="text-sm font-medium text-gray-900 mb-2">Indicators</div>
+                    <ul id="indicatorsList" class="space-y-1"></ul>
+                </div>
+            </div>
+
+            <!-- Traced Test Cases (code is not executed) -->
+            <div class="mb-6 hidden" id="testResultsSection">
+                <h3 class="text-sm font-semibold text-gray-900 mb-3">Traced Test Cases (code is not executed)</h3>
+                
+                <div class="bg-gray-50 rounded-lg p-4 border border-gray-200 mb-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-sm text-gray-600">Pass Rate</span>
+                        <span class="text-2xl font-bold text-gray-900" id="testPassRate">-</span>
+                    </div>
+                    <div class="flex items-center justify-between text-sm">
+                        <span class="text-gray-600">Passed: <span id="testPassed" class="font-medium text-green-600">-</span></span>
+                        <span class="text-gray-600">Failed: <span id="testFailed" class="font-medium text-red-600">-</span></span>
+                        <span class="text-gray-600">Total: <span id="testTotal" class="font-medium">-</span></span>
+                    </div>
+                </div>
+
+                <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+                    <p class="text-sm text-blue-800" id="testSummary">-</p>
+                </div>
+
+                <div class="text-sm font-medium text-gray-900 mb-3">Test Cases</div>
+                <div id="testCasesList" class="space-y-3"></div>
+            </div>
+
+            <!-- Detailed Feedback -->
+            <div class="mb-6">
+                <h3 class="text-sm font-semibold text-gray-900 mb-3">Detailed Feedback</h3>
+                <div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                    <div class="text-sm text-gray-800 whitespace-pre-wrap leading-relaxed" id="detailedFeedback"></div>
+                </div>
+            </div>
+
+            <!-- Actions -->
+            <div class="flex gap-3">
+                <a id="prLink" href="#" target="_blank" class="flex-1 text-center bg-gray-900 text-white font-medium py-3 px-6 rounded-lg hover:bg-gray-800 transition-colors">
+                    View on GitHub
+                </a>
+                <button onclick="location.reload()" class="flex-1 border border-gray-300 text-gray-700 font-medium py-3 px-6 rounded-lg hover:bg-gray-50 transition-colors">
+                    New Review
+                </button>
+            </div>
+        </section>
+
+        <!-- Error Section -->
+        <section id="errorSection" class="hidden bg-white rounded-lg border border-red-200 p-8 fade-in">
+            <h2 class="text-xl font-semibold text-red-900 mb-4">Error</h2>
+            <div class="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
+                <p class="text-red-800 text-sm" id="errorMessage"></p>
+            </div>
+            <button onclick="location.reload()" class="border border-gray-300 text-gray-700 font-medium py-3 px-6 rounded-lg hover:bg-gray-50 transition-colors">
+                Try Again
+            </button>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-gray-200 mt-16">
+        <div class="container mx-auto px-4 py-6">
+            <p class="text-center text-sm text-gray-600">
+                Built by <span class="font-medium text-gray-900">Ahmadreza Pakraei</span>
+            </p>
+        </div>
+    </footer>
+
+    <script>
+        // Everything from GitHub or the model is untrusted text
+        const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+
+        const form = document.getElementById('reviewForm');
+        const formSection = document.getElementById('formSection');
+        const progressSection = document.getElementById('progressSection');
+        const resultsSection = document.getElementById('resultsSection');
+        const errorSection = document.getElementById('errorSection');
+        const progressLogs = document.getElementById('progressLogs');
+        const progressBar = document.getElementById('progressBar');
+
+        const steps = ['info', 'success', 'success', 'complete'];
+        let currentStep = 0;
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const prUrl = document.getElementById('prUrl').value.trim();
+            const assignmentUrl = document.getElementById('assignmentUrl').value.trim();
+            const checkAiUsage = document.getElementById('checkAiUsage').checked;
+            const runTests = document.getElementById('runTests').checked;
+
+            // Hide form, show progress
+            formSection.classList.add('hidden');
+            progressSection.classList.remove('hidden');
+            progressLogs.innerHTML = '';
+            currentStep = 0;
+            progressBar.style.width = '0%';
+
+            try {
+                // Start review
+                const response = await fetch('/api/review', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        pr_url: prUrl, 
+                        assignment_url: assignmentUrl,
+                        check_ai_usage: checkAiUsage,
+                        run_tests: runTests
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(data.error || 'Failed to start review');
+                }
+
+                // Connect to progress stream
+                const eventSource = new EventSource(`/api/progress/${data.request_id}`);
+                
+                eventSource.onmessage = (event) => {
+                    const update = JSON.parse(event.data);
+                    
+                    if (update.status === 'complete') {
+                        eventSource.close();
+                        showResults(update.data);
+                    } else if (update.status === 'error') {
+                        eventSource.close();
+                        showError(update.message);
+                    } else {
+                        addProgressLog(update);
+                        updateProgressBar(update.status);
+                    }
+                };
+
+                eventSource.onerror = () => {
+                    eventSource.close();
+                    showError('Connection lost. Please try again.');
+                };
+
+            } catch (error) {
+                showError(error.message);
+            }
+        });
+
+        function addProgressLog(update) {
+            const logItem = document.createElement('div');
+            logItem.className = 'text-sm text-gray-700 py-2 border-l-2 pl-4 ' + 
+                (update.status === 'error' ? 'border-red-500 text-red-700' : 
+                 update.status === 'success' ? 'border-green-500' : 'border-blue-500');
+            logItem.textContent = update.message;
+            progressLogs.appendChild(logItem);
+            progressLogs.scrollTop = progressLogs.scrollHeight;
+        }
+
+        function updateProgressBar(status) {
+            if (status === 'info') currentStep = Math.min(currentStep + 1, 3);
+            if (status === 'success') currentStep = Math.min(currentStep + 1, 4);
+            const progress = (currentStep / 4) * 100;
+            progressBar.style.width = progress + '%';
+        }
+
+        function showResults(data) {
+            progressSection.classList.add('hidden');
+            resultsSection.classList.remove('hidden');
+
+            // PR Info
+            document.getElementById('prTitle').textContent = data.pr_title;
+            document.getElementById('prAuthor').textContent = data.pr_author;
+
+            // Assignment Info (show only if provided)
+            if (data.assignment_title && data.assignment_url) {
+                document.getElementById('assignmentInfo').classList.remove('hidden');
+                document.getElementById('assignmentTitle').textContent = data.assignment_title;
+                document.getElementById('assignmentLink').href = data.assignment_url;
+            } else {
+                document.getElementById('assignmentInfo').classList.add('hidden');
+            }
+
+            // Files Reviewed
+            const filesReviewed = document.getElementById('filesReviewed');
+            if (data.files && data.files.length > 0) {
+                filesReviewed.innerHTML = data.files.map(file => {
+                    const totalChanges = file.additions + file.deletions;
+                    return `
+                        <div class="bg-gray-50 rounded-lg p-3 border border-gray-200">
+                            <div class="flex items-center justify-between">
+                                <div class="font-mono text-sm text-gray-900">${esc(file.filename)}</div>
+                                <div class="text-xs text-gray-600">
+                                    <span class="text-green-600">+${esc(file.additions)}</span> / 
+                                    <span class="text-red-600">-${esc(file.deletions)}</span>
+                                    <span class="text-gray-500 ml-2">(${totalChanges} changes)</span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } else {
+                filesReviewed.innerHTML = '<div class="text-sm text-gray-500">No files information available</div>';
+            }
+
+            // Score
+            document.getElementById('scoreValue').textContent = data.score + '/100';
+
+            // Decision
+            const decisionEl = document.getElementById('decisionValue');
+            const decisionColors = {
+                'APPROVE': 'text-green-600',
+                'REQUEST_CHANGES': 'text-yellow-600',
+                'COMMENT': 'text-blue-600'
+            };
+            decisionEl.textContent = data.decision;
+            decisionEl.className = 'text-lg font-semibold mt-1 ' + (decisionColors[data.decision] || 'text-gray-900');
+
+            // Summary
+            document.getElementById('summaryText').textContent = data.summary;
+
+            // Strengths
+            const strengthsList = document.getElementById('strengthsList');
+            strengthsList.innerHTML = data.strengths.map(s => 
+                `<li class="flex items-start text-sm text-gray-700">
+                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-green-500 mt-1.5 mr-3 flex-shrink-0"></span>
+                    <span>${esc(s)}</span>
+                </li>`
+            ).join('');
+
+            // Issues
+            const issuesList = document.getElementById('issuesList');
+            if (data.issues.length === 0) {
+                issuesList.innerHTML = '<div class="text-sm text-green-600 bg-green-50 border border-green-200 rounded-lg p-4">No issues found</div>';
+            } else {
+                issuesList.innerHTML = data.issues.map(issue => {
+                    const severityColors = {
+                        'critical': 'red',
+                        'major': 'yellow',
+                        'minor': 'blue'
+                    };
+                    const color = severityColors[issue.severity] || 'gray';
+                    return `
+                        <div class="bg-${color}-50 border border-${color}-200 rounded-lg p-4">
+                            <div class="text-xs font-semibold text-${color}-900 uppercase mb-1">${esc(issue.severity)}</div>
+                            <div class="text-sm text-${color}-900 font-medium mb-2">${esc(issue.description)}</div>
+                            <div class="text-sm text-${color}-700">Suggestion: ${esc(issue.suggestion)}</div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // Additional Suggestions
+            const additionalSuggestionsSection = document.getElementById('additionalSuggestionsSection');
+            const additionalSuggestionsList = document.getElementById('additionalSuggestionsList');
+            
+            if (data.additional_suggestions && data.additional_suggestions.length > 0) {
+                additionalSuggestionsSection.classList.remove('hidden');
+                additionalSuggestionsList.innerHTML = data.additional_suggestions.map(suggestion => {
+                    return `
+                        <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                            <div class="text-sm text-blue-900 font-medium mb-1">${esc(suggestion.description)}</div>
+                            <div class="text-sm text-blue-700">${esc(suggestion.tip)}</div>
+                        </div>
+                    `;
+                }).join('');
+            } else {
+                additionalSuggestionsSection.classList.add('hidden');
+            }
+
+            // AI Detection Results
+            const aiDetectionSection = document.getElementById('aiDetectionSection');
+            if (data.ai_detection) {
+                aiDetectionSection.classList.remove('hidden');
+                
+                const ai = data.ai_detection;
+                
+                // Likelihood
+                document.getElementById('aiLikelihood').textContent = ai.likelihood_percentage + '%';
+                document.getElementById('aiConfidence').textContent = 'Confidence: ' + ai.confidence.charAt(0).toUpperCase() + ai.confidence.slice(1);
+                
+                // Warning for high likelihood
+                if (ai.likelihood_percentage >= 80) {
+                    document.getElementById('aiWarning').classList.remove('hidden');
+                } else {
+                    document.getElementById('aiWarning').classList.add('hidden');
+                }
+                
+                // Assessment
+                document.getElementById('aiAssessment').textContent = ai.assessment;
+                
+                // Suspicious files
+                if (ai.suspicious_files && ai.suspicious_files.length > 0) {
+                    document.getElementById('suspiciousFilesSection').classList.remove('hidden');
+                    document.getElementById('suspiciousFilesList').innerHTML = ai.suspicious_files.map(file => {
+                        return `
+                            <div class="bg-red-50 border border-red-200 rounded-lg p-3">
+                                <div class="font-mono text-sm font-medium text-red-900 mb-1">${esc(file.filename)}</div>
+                                <div class="text-sm text-red-700">${esc(file.reason)}</div>
+                            </div>
+                        `;
+                    }).join('');
+                } else {
+                    document.getElementById('suspiciousFilesSection').classList.add('hidden');
+                }
+                
+                // Indicators
+                if (ai.indicators && ai.indicators.length > 0) {
+                    document.getElementById('indicatorsSection').classList.remove('hidden');
+                    document.getElementById('indicatorsList').innerHTML = ai.indicators.map(indicator => {
+                        return `<li class="flex items-start text-sm text-gray-700">
+                            <span class="inline-block w-1.5 h-1.5 rounded-full bg-gray-400 mt-1.5 mr-3 flex-shrink-0"></span>
+                            <span>${esc(indicator)}</span>
+                        </li>`;
+                    }).join('');
+                } else {
+                    document.getElementById('indicatorsSection').classList.add('hidden');
+                }
+            } else {
+                aiDetectionSection.classList.add('hidden');
+            }
+
+            // Traced Test Cases (code is not executed)
+            const testResultsSection = document.getElementById('testResultsSection');
+            if (data.test_results) {
+                testResultsSection.classList.remove('hidden');
+                
+                const tests = data.test_results;
+                
+                // Statistics
+                document.getElementById('testPassRate').textContent = tests.pass_rate + '%';
+                document.getElementById('testPassed').textContent = tests.passed;
+                document.getElementById('testFailed').textContent = tests.failed;
+                document.getElementById('testTotal').textContent = tests.total_tests;
+                
+                // Summary
+                document.getElementById('testSummary').textContent = tests.summary;
+                
+                // Test cases
+                const testCasesList = document.getElementById('testCasesList');
+                if (tests.test_results && tests.test_results.length > 0) {
+                    testCasesList.innerHTML = tests.test_results.map(test => {
+                        const statusColors = {
+                            'passed': 'green',
+                            'failed': 'red',
+                            'error': 'red'
+                        };
+                        const color = statusColors[test.status] || 'gray';
+                        const icon = test.status === 'passed' ? '✓' : '✗';
+                        
+                        return `
+                            <div class="bg-${color}-50 border border-${color}-200 rounded-lg p-4">
+                                <div class="flex items-start justify-between mb-2">
+                                    <div class="font-medium text-${color}-900">${icon} ${esc(test.test_name)}</div>
+                                    <div class="text-xs font-semibold text-${color}-900 uppercase">${esc(test.status)}</div>
+                                </div>
+                                <div class="space-y-1 text-sm">
+                                    <div class="text-${color}-800"><span class="font-medium">Input:</span> ${esc(test.input)}</div>
+                                    <div class="text-${color}-800"><span class="font-medium">Expected:</span> ${esc(test.expected)}</div>
+                                    <div class="text-${color}-800"><span class="font-medium">Got:</span> ${esc(test.got)}</div>
+                                    ${test.error ? `<div class="text-${color}-700 mt-2"><span class="font-medium">Error:</span> ${esc(test.error)}</div>` : ''}
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                } else {
+                    testCasesList.innerHTML = '<div class="text-sm text-gray-500">No test results available</div>';
+                }
+            } else {
+                testResultsSection.classList.add('hidden');
+            }
+
+            // Detailed feedback
+            document.getElementById('detailedFeedback').textContent = data.detailed_feedback;
+
+            // PR link
+            document.getElementById('prLink').href = data.pr_url;
+        }
+
+        function showError(message) {
+            progressSection.classList.add('hidden');
+            errorSection.classList.remove('hidden');
+            document.getElementById('errorMessage').textContent = message;
+        }
+    </script>
+</body>
+</html>
