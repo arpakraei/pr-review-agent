@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+env/
+venv/
+.pytest_cache/
+
+# Environment variables
+.env
+.env.local
+
+# Editor and OS
+.vscode/
+.idea/
+.DS_Store
+
+# Output
+*.log
+review_result.json
