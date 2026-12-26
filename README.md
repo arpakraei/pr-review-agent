@@ -4,6 +4,10 @@ An AI agent that helps coding mentors review student pull requests. It reads the
 
 I built it around HackYourFuture assignments, which are handed in as pull requests.
 
+![Review result page, shown with sample data](screenshot.png)
+
+*Sample data*
+
 ## What it does
 
 1. Takes a pull request link and, if you have one, a link to the assignment page
